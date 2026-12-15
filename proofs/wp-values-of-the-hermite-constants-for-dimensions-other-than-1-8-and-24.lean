@@ -34,4 +34,3 @@ theorem OMA.solution : type_of% @OMA.S_wp_values_of_the_hermite_constants_for_di
       norm_num
     rw [h2, div_eq_iff (by positivity), ← Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
     norm_num
-
