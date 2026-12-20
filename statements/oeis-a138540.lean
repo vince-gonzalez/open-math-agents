@@ -19,8 +19,8 @@ namespace OMA.S_oeis_a138540
 
 /-- The listed terms, starting at offset 0. -/
 def terms : List ℕ :=
-  [1, 0, 1, 0, 3, 0, 14, 0, 84, 0, 594, 0, 4719, 0, 40898, 0, 379746, 0, 3715500,
-    0, 37879980, 0, 399029346]
+  [1, 0, 1, 0, 3, 0, 15, 0, 104, 0, 909, 0, 9449, 0, 112398, 0, 1489410, 0, 21562086,
+    0, 336086022, 0, 5577242292]
 
 /-- `USp(6)`: the unitary symplectic `6 × 6` complex matrices.
 The closure only supplies the subgroup structure, as this set is already a group. -/
