@@ -10,7 +10,8 @@ boxes on [0, T], T = 2288909386288858327828467/37778931862957161709568 ≈ 60.58
 collision on [0, T]. At T the enclosure satisfies a sufficient condition for permanent escape,
 proved below: for all t ≥ T there is no collision, the distance ρ from q1 to the centre of mass
 of bodies 2 and 3 grows at least linearly, and |q2 − q3| stays below 1.23. Hence χ = 1, and the
-program prints `{"interval": ["1", "1"]}`; claim.json is the same interval.
+program prints `{"interval": ["1", "1"]}`. claim.json states `["1/2", "1"]`: a certified claim
+needs lo < hi, and since χ ∈ {0, 1} it says the same thing, χ = 1.
 
 The program prints the interval only after every step of the enclosure has been validated and
 the escape condition has been checked in rational arithmetic; any failed check raises an error,
@@ -188,7 +189,7 @@ Each of these known-bad inputs was run and refused:
   while a step of 2⁻¹⁰ is accepted; a box in which bodies 2 and 3 coincide is refused by the
   distance check; initial data with q1 = (1, 3.001) fails the initial energy check;
 - the claim `{"interval": ["0", "0"]}` is refused by tools/physics_claim.py against this output,
-  and `["1", "1"]` is certified.
+  and `["1/2", "1"]` is certified.
 
 The state at t ≈ 1.0033 agrees to all 15 printed digits with an independent arbitrary-precision
 Taylor integration (mpmath `odefun`, 30 digits); later times were not cross-checked

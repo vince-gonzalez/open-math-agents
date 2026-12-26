@@ -35,8 +35,9 @@ interval is printed.
 
 Output.  The site's quantity is chi in {0, 1}, chi = 1 exactly when the orbit is
 collision-free for all t >= 0, body 1 escapes and bodies 2, 3 stay bound.  This program
-certifies the orbit on [0, T] only and checks no escape condition, so it prints [0, 1];
-what it certifies is the enclosure, summarised on stderr.
+certifies the orbit on [0, T], then checks at T the sufficient condition for permanent
+escape proved in README.md.  It prints [1, 1] only if both succeed, and nothing otherwise.
+claim.json states [1/2, 1], which for chi in {0, 1} is the same as chi = 1.
 """
 import json
 import math
