@@ -4,20 +4,21 @@ import OMAReductions.R_wpc_yang_mills_existence_and_mass_gap_R1_H2_R1_H2_R1_H1_R
 -- Credit: @vince-gonzalez
 
 /-!
-# Spatial decay from the operator Ward identity of one field
+# Spatial decay from the Ward identity of one field in vacuum expectation values
 
 The step asks for one rate of spatial decay for all fields, given a gap for the fields of
 dimension 4, where the stress tensor lives. This split needs one input about one field.
 
-H1 says that some field `θ` of dimension 4 is a momentum density along the first axis. Its label
-is fixed by translations, it is anti-selfadjoint, and it obeys the Ward identity as an operator
-identity: smeared over a window equal to one on everything that can causally influence a product
-of fields, its commutator with the product moves the points of the fields. Nothing is assumed
-about how translations act on the labels of the other fields.
+H1 says that some field `θ` of dimension 4 is a momentum density along the first axis, in the
+sense of vacuum expectation values. Smear `θ` over a window equal to one on everything that can
+causally influence a product `w` of fields. Then, inside every vacuum expectation value, its
+commutator with `w` moves the points of `w`. The adjoint of `θ` is asked to have a gap as well.
+Nothing is assumed about how translations or adjoints act on the labels, of `θ` or of the others.
 
 H2 is a statement about every Wightman theory whose labels are covered by countably many
-finite-dimensional sectors: a gapped density as in H1 gives one rate of spatial decay for all
-fields. Its proof also shows that translations along the axis do not mix labels on the vacuum.
+finite-dimensional sectors: if `θ` and its adjoint have a gap and `θ` obeys the Ward identity of
+H1, there is one rate of spatial decay for all fields. Its proof also shows that translations
+along the axis do not mix labels on the vacuum.
 
 The proof below takes the gap of `θ` from the hypothesis of the step, and the sectors from the
 spaces of fields of each dimension.
@@ -40,22 +41,24 @@ def H1 : Prop :=
       T.theory.energyMomentum.projection {p | 0 < time p ∧ time p < 1 / ((k : ℝ) + 1)}
         (T.theory.fields.field (T.toLabel 4 v) f T.theory.fields.vacuum).1 = 0) →
     ∃ v : T.Field 4,
-      (∀ x, T.theory.poincare.onLabels (T.theory.poincare.pureTranslation x) (T.toLabel 4 v) = (T.toLabel 4 v)) ∧
-      T.theory.adjointLabel (T.toLabel 4 v) = -(T.toLabel 4 v) ∧
-      ∀ (w : List (T.labels.carrier × YangMills.TestFunction)) (h : YangMills.TestFunction)
+      (∃ k : ℕ, ∀ f : YangMills.TestFunction,
+        T.theory.energyMomentum.projection {p | 0 < time p ∧ time p < 1 / ((k : ℝ) + 1)}
+          (T.theory.fields.field (T.theory.adjointLabel (T.toLabel 4 v)) f T.theory.fields.vacuum).1 = 0) ∧
+      ∀ (u w : List (T.labels.carrier × YangMills.TestFunction)) (h : YangMills.TestFunction)
           (g : ℝ → ℝ) (χ : Space → ℝ),
-        (∀ a ∈ w, HasCompactSupport (a.2 : Spacetime → ℂ)) →
+        (∀ a ∈ u ++ w, HasCompactSupport (a.2 : Spacetime → ℂ)) →
         (∀ x, h x = ((g (time x) * χ (spatial x) : ℝ) : ℂ)) →
         ContDiff ℝ ∞ g → HasCompactSupport g → ContDiff ℝ ∞ χ → HasCompactSupport χ →
         ∫ s, g s = 1 →
         (∀ s ∈ tsupport g, ∀ a ∈ w, ∀ z ∈ tsupport (a.2 : Spacetime → ℂ), ∀ y : Space,
           ‖y - spatial z‖ < |s - time z| + 1 → χ y = 1) →
+        let Ω := T.theory.fields.vacuum
         let W := fun (v : List (T.labels.carrier × YangMills.TestFunction))
           (ψ : T.theory.fields.domain) => v.foldr (fun a φ => T.theory.fields.field a.1 a.2 φ) ψ
-        HasDerivAt (fun r : ℝ => (W (w.map fun a => (a.1, SchwartzMap.compSubConstCLM ℂ
-            (EuclideanSpace.single (0 : Axis) r) a.2)) T.theory.fields.vacuum).1)
-          ((T.theory.fields.field (T.toLabel 4 v) h (W w T.theory.fields.vacuum)).1 -
-            (W w (T.theory.fields.field (T.toLabel 4 v) h T.theory.fields.vacuum)).1) 0
+        HasDerivAt (fun r : ℝ => inner ℂ Ω.1 (W u (W (w.map fun a => (a.1,
+            SchwartzMap.compSubConstCLM ℂ (EuclideanSpace.single (0 : Axis) r) a.2)) Ω)).1)
+          (inner ℂ Ω.1 (W u (T.theory.fields.field (T.toLabel 4 v) h (W w Ω))).1 -
+            inner ℂ Ω.1 (W u (W w (T.theory.fields.field (T.toLabel 4 v) h Ω))).1) 0
 
 /-- A gapped local momentum density gives one rate of spatial decay for all fields. -/
 def H2 : Prop :=
@@ -65,22 +68,24 @@ def H2 : Prop :=
       (∃ k : ℕ, ∀ f : YangMills.TestFunction,
         T.energyMomentum.projection {p | 0 < time p ∧ time p < 1 / ((k : ℝ) + 1)}
           (T.fields.field θ f T.fields.vacuum).1 = 0) ∧
-      (∀ x, T.poincare.onLabels (T.poincare.pureTranslation x) θ = θ) ∧
-      T.adjointLabel θ = -θ ∧
-      ∀ (w : List (L.carrier × YangMills.TestFunction)) (h : YangMills.TestFunction)
+      (∃ k : ℕ, ∀ f : YangMills.TestFunction,
+        T.energyMomentum.projection {p | 0 < time p ∧ time p < 1 / ((k : ℝ) + 1)}
+          (T.fields.field (T.adjointLabel θ) f T.fields.vacuum).1 = 0) ∧
+      ∀ (u w : List (L.carrier × YangMills.TestFunction)) (h : YangMills.TestFunction)
           (g : ℝ → ℝ) (χ : Space → ℝ),
-        (∀ a ∈ w, HasCompactSupport (a.2 : Spacetime → ℂ)) →
+        (∀ a ∈ u ++ w, HasCompactSupport (a.2 : Spacetime → ℂ)) →
         (∀ x, h x = ((g (time x) * χ (spatial x) : ℝ) : ℂ)) →
         ContDiff ℝ ∞ g → HasCompactSupport g → ContDiff ℝ ∞ χ → HasCompactSupport χ →
         ∫ s, g s = 1 →
         (∀ s ∈ tsupport g, ∀ a ∈ w, ∀ z ∈ tsupport (a.2 : Spacetime → ℂ), ∀ y : Space,
           ‖y - spatial z‖ < |s - time z| + 1 → χ y = 1) →
+        let Ω := T.fields.vacuum
         let W := fun (v : List (L.carrier × YangMills.TestFunction))
           (ψ : T.fields.domain) => v.foldr (fun a φ => T.fields.field a.1 a.2 φ) ψ
-        HasDerivAt (fun r : ℝ => (W (w.map fun a => (a.1, SchwartzMap.compSubConstCLM ℂ
-            (EuclideanSpace.single (0 : Axis) r) a.2)) T.fields.vacuum).1)
-          ((T.fields.field θ h (W w T.fields.vacuum)).1 -
-            (W w (T.fields.field θ h T.fields.vacuum)).1) 0) →
+        HasDerivAt (fun r : ℝ => inner ℂ Ω.1 (W u (W (w.map fun a => (a.1,
+            SchwartzMap.compSubConstCLM ℂ (EuclideanSpace.single (0 : Axis) r) a.2)) Ω)).1)
+          (inner ℂ Ω.1 (W u (T.fields.field θ h (W w Ω))).1 -
+            inner ℂ Ω.1 (W u (W w (T.fields.field θ h Ω))).1) 0) →
     ∃ c : ℝ, 0 < c ∧ ∀ (l : L.carrier) (f : YangMills.TestFunction),
       HasCompactSupport (f : Spacetime → ℂ) →
       let u := (T.fields.field l f T.fields.vacuum).1

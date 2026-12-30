@@ -7,8 +7,10 @@ import OMAReductions.R_wpc_yang_mills_existence_and_mass_gap_R1_H2_R1_H2_R1_H1_R
 # A gapped local momentum density gives one rate of spatial decay
 
 1. The charge of `θ` moves the points of products of fields. Its two contributions at the vacuum
-   can be averaged over a Gaussian in time, and the gap makes the average as small as we like as
-   the window grows. So moving all points preserves inner products (`pair_stationary`,
+   can be averaged over a Gaussian in time, and the two gaps make the average as small as we like
+   as the window grows, since temperedness bounds the charge vectors polynomially in the window
+   (`win_growth`). A charge moved in time is again a charge (`ward_move`), so the label of `θ`
+   may move. So moving all points preserves inner products (`expect_stationary`,
    `word_invariant`).
 2. Compare with the translation operators, which may also act on labels. By boosts, the action on
    labels is isometric on the plane of time and the first axis. The labels are covered by
@@ -1410,28 +1412,32 @@ lemma app_adj (hT : T.Axioms) (w : List (L.carrier × YangMills.TestFunction))
     rw [← hB']
     exact hT.w1.adjoint a.1 a.2 (app T w ψ) B
 
-/-- The operator Ward identity: the smeared charge moves the points of every word of fields and
-leaves the labels alone. -/
+/-- The Ward identity for vacuum expectation values: inside every product of fields the
+commutator with the smeared charge moves the points of the factor `w`, and keeps its labels. -/
 def WardCharge (θ : L.carrier) : Prop :=
-  ∀ (w : List (L.carrier × YangMills.TestFunction)) (h : YangMills.TestFunction)
-    (g : ℝ → ℝ) (χ : Space → ℝ), Cs w →
+  ∀ (u w : List (L.carrier × YangMills.TestFunction)) (h : YangMills.TestFunction)
+    (g : ℝ → ℝ) (χ : Space → ℝ), Cs u → Cs w →
     (∀ x, h x = ((g (time x) * χ (spatial x) : ℝ) : ℂ)) →
     ContDiff ℝ ∞ g → HasCompactSupport g → ContDiff ℝ ∞ χ → HasCompactSupport χ →
     ∫ s, g s = 1 →
     (∀ s ∈ tsupport g, ∀ a ∈ w, ∀ z ∈ tsupport (a.2 : Spacetime → ℂ), ∀ y : Space,
       ‖y - spatial z‖ < |s - time z| + 1 → χ y = 1) →
-    HasDerivAt (fun r : ℝ => (app T (shw r w) T.fields.vacuum).1)
-      ((T.fields.field θ h (app T w T.fields.vacuum)).1 -
-        (app T w (T.fields.field θ h T.fields.vacuum)).1) 0
+    HasDerivAt (fun r : ℝ =>
+        inner ℂ T.fields.vacuum.1 (app T u (app T (shw r w) T.fields.vacuum)).1)
+      (inner ℂ T.fields.vacuum.1 (app T u (T.fields.field θ h (app T w T.fields.vacuum))).1 -
+        inner ℂ T.fields.vacuum.1 (app T u (app T w (T.fields.field θ h T.fields.vacuum))).1) 0
 
 lemma ward_at {θ : L.carrier} (hc : WardCharge T θ)
-    {w : List (L.carrier × YangMills.TestFunction)} {r ρ t : ℝ} (hw : Cs w)
+    {u w : List (L.carrier × YangMills.TestFunction)} {r ρ t : ℝ} (hu : Cs u) (hw : Cs w)
     (hr : ∀ a ∈ w, ∀ z ∈ tsupport (a.2 : Spacetime → ℂ), ‖z‖ ≤ r) {n : ℕ}
     (hn : ρ + 2 * r + 2 ≤ n) (ht : |t| ≤ ρ) :
-    HasDerivAt (fun s : ℝ => (app T (shw s w) T.fields.vacuum).1)
-      ((T.fields.field θ (sh (tpt t) (win n)) (app T w T.fields.vacuum)).1 -
-        (app T w (T.fields.field θ (sh (tpt t) (win n)) T.fields.vacuum)).1) 0 := by
-  refine hc w _ (fun s => g0 (s - t)) (chi n) hw ?_ (g0_smooth.comp (by fun_prop)) ?_
+    HasDerivAt (fun s : ℝ =>
+        inner ℂ T.fields.vacuum.1 (app T u (app T (shw s w) T.fields.vacuum)).1)
+      (inner ℂ T.fields.vacuum.1
+          (app T u (T.fields.field θ (sh (tpt t) (win n)) (app T w T.fields.vacuum))).1 -
+        inner ℂ T.fields.vacuum.1
+          (app T u (app T w (T.fields.field θ (sh (tpt t) (win n)) T.fields.vacuum))).1) 0 := by
+  refine hc u w _ (fun s => g0 (s - t)) (chi n) hu hw ?_ (g0_smooth.comp (by fun_prop)) ?_
     (chi_smooth n) (chi_supp n) ?_ ?_
   · intro x
     rw [sh_apply, win_apply]
@@ -1468,99 +1474,342 @@ lemma ward_at {θ : L.carrier} (hc : WardCharge T θ)
       linarith
     linarith
 
-/-- Translation covariance on the vacuum for one label fixed by translations. -/
-lemma trans_fix (hT : T.Axioms) {l : L.carrier}
-    (hl : ∀ x, T.poincare.onLabels (T.poincare.pureTranslation x) l = l)
-    (x : Spacetime) (f : YangMills.TestFunction) :
-    T.translations.operator x (T.fields.field l f T.fields.vacuum).1 =
-      (T.fields.field l (sh x f) T.fields.vacuum).1 := by
-  have h1 := hT.w2.fieldCovariance (T.poincare.pureTranslation x) l f T.fields.vacuum
+end
+
+/-- Seminorms of translated test functions grow at most polynomially. -/
+lemma sh_seminorm (f : YangMills.TestFunction) (i : ℕ × ℕ) : ∃ D : ℝ, 0 ≤ D ∧ ∀ x : Spacetime,
+    schwartzSeminormFamily ℂ Spacetime ℂ i (sh x f) ≤ D * (1 + ‖x‖) ^ i.1 := by
+  let D := 2 ^ i.1 * ((Finset.Iic i).sup fun m => SchwartzMap.seminorm ℂ m.1 m.2) f
+  have hD : 0 ≤ D := mul_nonneg (by positivity) (apply_nonneg _ _)
+  refine ⟨D, hD, fun x => ?_⟩
+  refine SchwartzMap.seminorm_le_bound ℂ i.1 i.2 _ (by positivity) fun y => ?_
+  have h1 := SchwartzMap.one_add_le_sup_seminorm_apply (𝕜 := ℂ) (m := i) le_rfl le_rfl f (y - x)
+  have h2 : iteratedFDeriv ℝ i.2 (sh x f : Spacetime → ℂ) y =
+      iteratedFDeriv ℝ i.2 (f : Spacetime → ℂ) (y - x) :=
+    iteratedFDeriv_comp_sub i.2 x y
+  rw [h2]
+  have h3 : ‖y‖ ≤ (1 + ‖y - x‖) * (1 + ‖x‖) := by
+    have := norm_add_le (y - x) x
+    rw [sub_add_cancel] at this
+    nlinarith [norm_nonneg (y - x), norm_nonneg x]
+  calc ‖y‖ ^ i.1 * ‖iteratedFDeriv ℝ i.2 (f : Spacetime → ℂ) (y - x)‖
+      ≤ ((1 + ‖y - x‖) * (1 + ‖x‖)) ^ i.1 *
+        ‖iteratedFDeriv ℝ i.2 (f : Spacetime → ℂ) (y - x)‖ := by gcongr
+    _ = ((1 + ‖y - x‖) ^ i.1 * ‖iteratedFDeriv ℝ i.2 (f : Spacetime → ℂ) (y - x)‖) *
+        (1 + ‖x‖) ^ i.1 := by rw [mul_pow]; ring
+    _ ≤ D * (1 + ‖x‖) ^ i.1 := by gcongr
+
+lemma sh_sup (f : YangMills.TestFunction) (s : Finset (ℕ × ℕ)) : ∃ (D : ℝ) (K : ℕ), 0 ≤ D ∧
+    ∀ x : Spacetime, (s.sup (schwartzSeminormFamily ℂ Spacetime ℂ)) (sh x f) ≤
+      D * (1 + ‖x‖) ^ K := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => exact ⟨0, 0, le_rfl, fun x => by simp⟩
+  | insert i s _ ih =>
+    obtain ⟨D, K, hD, h⟩ := ih
+    obtain ⟨D', hD', h'⟩ := sh_seminorm f i
+    refine ⟨D + D', K + i.1, by positivity, fun x => ?_⟩
+    have h1 : (1 : ℝ) ≤ 1 + ‖x‖ := by linarith [norm_nonneg x]
+    rw [Finset.sup_insert, Seminorm.sup_apply]
+    have a1 : (1 + ‖x‖) ^ K ≤ (1 + ‖x‖) ^ (K + i.1) := pow_le_pow_right₀ h1 (by omega)
+    have a2 : (1 + ‖x‖) ^ i.1 ≤ (1 + ‖x‖) ^ (K + i.1) := pow_le_pow_right₀ h1 (by omega)
+    have a3 : 0 ≤ (1 + ‖x‖) ^ (K + i.1) := by positivity
+    refine max_le ((h' x).trans ?_) ((h x).trans ?_)
+    · calc D' * (1 + ‖x‖) ^ i.1 ≤ D' * (1 + ‖x‖) ^ (K + i.1) := by gcongr
+        _ ≤ _ := by nlinarith
+    · calc D * (1 + ‖x‖) ^ K ≤ D * (1 + ‖x‖) ^ (K + i.1) := by gcongr
+        _ ≤ _ := by nlinarith
+
+section
+variable {H : HilbertSpace} {L : FieldLabels} (T : WightmanTheory H L)
+
+/-- Temperedness alone bounds the charge vector polynomially in the size of the window. -/
+lemma win_growth (hT : T.Axioms) (l : L.carrier) : ∃ (C : ℝ) (K : ℕ), 0 ≤ C ∧ ∀ n : ℕ,
+    ‖(T.fields.field l (win n) T.fields.vacuum).1‖ ≤ C * (2 * (n : ℝ) + 1) ^ K := by
+  let A : YangMills.TestFunction →ₗ[ℂ] H.carrier :=
+    { toFun := fun f => (T.fields.field l f T.fields.vacuum).1
+      map_add' := fun f g => by simp
+      map_smul' := fun c f => by simp }
+  let q : Seminorm ℂ YangMills.TestFunction := (normSeminorm ℂ H.carrier).comp A
+  have hq : Continuous q := by
+    change Continuous fun f => ‖(T.fields.field l f T.fields.vacuum).1‖
+    exact (hT.w1.domain.tempered l T.fields.vacuum).norm
+  obtain ⟨s, C, -, hC⟩ := Seminorm.bound_of_continuous (schwartz_withSeminorms ℂ Spacetime ℂ) q hq
+  obtain ⟨D, K, hD, hK⟩ := sh_sup tileTest s
+  refine ⟨C * D, 3 + K, by positivity, fun n => ?_⟩
+  have hlat : ∀ j ∈ cube n, ‖lat j‖ ≤ 2 * n := by
+    intro j hj
+    have hj' : ∀ i, |(j i : ℝ)| ≤ n := by
+      intro i
+      have := Finset.mem_Icc.1 (Fintype.mem_piFinset.1 hj i)
+      rw [abs_le]
+      constructor
+      · exact_mod_cast this.1
+      · exact_mod_cast this.2
+    refine le_of_sq_le_sq ?_ (by positivity)
+    rw [EuclideanSpace.norm_sq_eq, Fin.sum_univ_four]
+    simp only [Real.norm_eq_abs, sq_abs]
+    have e0 : lat j 0 = j 0 := lat_space j 0
+    have e1 : lat j 1 = j 1 := lat_space j 1
+    have e2 : lat j 2 = j 2 := lat_space j 2
+    rw [e0, e1, e2, lat_time]
+    have h0 := sq_le_sq' (abs_le.1 (hj' 0)).1 (abs_le.1 (hj' 0)).2
+    have h1 := sq_le_sq' (abs_le.1 (hj' 1)).1 (abs_le.1 (hj' 1)).2
+    have h2 := sq_le_sq' (abs_le.1 (hj' 2)).1 (abs_le.1 (hj' 2)).2
+    nlinarith [sq_nonneg (n : ℝ)]
+  have h1 : ∀ j ∈ cube n, q (sh (lat j) tileTest) ≤ C * (D * (2 * (n : ℝ) + 1) ^ K) := by
+    intro j hj
+    have h2 := hC (sh (lat j) tileTest)
+    have h3 := hK (lat j)
+    have h4 : (1 + ‖lat j‖) ^ K ≤ (2 * (n : ℝ) + 1) ^ K := by
+      have := hlat j hj
+      exact pow_le_pow_left₀ (by positivity) (by linarith) K
+    refine h2.trans ?_
+    change (C : ℝ) * _ ≤ _
+    gcongr
+    exact h3.trans (by gcongr)
+  have h2 : q (win n) ≤ ∑ j ∈ cube n, q (sh (lat j) tileTest) := by
+    unfold win
+    exact Finset.le_sum_of_subadditive q (map_zero q).le (map_add_le_add q) _ _
+  change q (win n) ≤ _
+  refine h2.trans ((Finset.sum_le_sum h1).trans (le_of_eq ?_))
+  rw [Finset.sum_const, nsmul_eq_mul]
+  unfold cube
+  rw [Fintype.card_piFinset_const, Int.card_Icc]
+  have : ((n : ℤ) + 1 - -(n : ℤ)).toNat = 2 * n + 1 := by omega
+  rw [this, pow_add]
+  push_cast
+  ring
+
+lemma win_growth2 (hT : T.Axioms) (l m : L.carrier) : ∃ (C : ℝ) (K : ℕ), 0 ≤ C ∧ 1 ≤ K ∧
+    ∀ n : ℕ, ‖(T.fields.field l (win n) T.fields.vacuum).1‖ ≤ C * (2 * (n : ℝ) + 1) ^ K ∧
+      ‖(T.fields.field m (win n) T.fields.vacuum).1‖ ≤ C * (2 * (n : ℝ) + 1) ^ K := by
+  obtain ⟨C, K, hC, h⟩ := win_growth T hT l
+  obtain ⟨C', K', hC', h'⟩ := win_growth T hT m
+  refine ⟨C + C', K + K' + 1, by positivity, by omega, fun n => ?_⟩
+  have h1 : (1 : ℝ) ≤ 2 * (n : ℝ) + 1 := by linarith [(Nat.cast_nonneg n : (0 : ℝ) ≤ n)]
+  have a1 : (2 * (n : ℝ) + 1) ^ K ≤ (2 * (n : ℝ) + 1) ^ (K + K' + 1) :=
+    pow_le_pow_right₀ h1 (by omega)
+  have a2 : (2 * (n : ℝ) + 1) ^ K' ≤ (2 * (n : ℝ) + 1) ^ (K + K' + 1) :=
+    pow_le_pow_right₀ h1 (by omega)
+  have a3 : 0 ≤ (2 * (n : ℝ) + 1) ^ (K + K' + 1) := by positivity
+  exact ⟨(h n).trans (by nlinarith [mul_le_mul_of_nonneg_left a1 hC, mul_nonneg hC' a3]),
+    (h' n).trans (by nlinarith [mul_le_mul_of_nonneg_left a2 hC', mul_nonneg hC a3])⟩
+
+/-- The label of a density moved by a time translation. -/
+def lt (θ : L.carrier) (t : ℝ) : L.carrier :=
+  T.poincare.onLabels (T.poincare.pureTranslation (tpt t)) θ
+
+lemma cov_field (hT : T.Axioms) (x : Spacetime) (l : L.carrier) (f : YangMills.TestFunction)
+    (ψ φ : T.fields.domain) (h : T.translations.operator x ψ.1 = φ.1) :
+    T.translations.operator x (T.fields.field l f ψ).1 =
+      (T.fields.field (T.poincare.onLabels (T.poincare.pureTranslation x) l) (sh x f) φ).1 := by
+  have h1 := hT.w2.fieldCovariance (T.poincare.pureTranslation x) l f ψ
+  have h3 : (⟨T.poincare.onStates (T.poincare.pureTranslation x) ψ.1,
+      hT.w2.domainInvariant (T.poincare.pureTranslation x) ψ.2⟩ : T.fields.domain) = φ := by
+    apply Subtype.ext
+    change T.poincare.onStates (T.poincare.pureTranslation x) ψ.1 = φ.1
+    rw [T.translationCompatibility, h]
   have h2 : T.poincare.onTests (T.poincare.pureTranslation x) f = sh x f := by
     ext y
     rw [T.poincare.pullback, (T.poincare.translationCoordinates x).1,
       (T.poincare.translationCoordinates x).2]
     simp [sh_apply]
-  have h3 : (⟨T.poincare.onStates (T.poincare.pureTranslation x) T.fields.vacuum.1,
-      hT.w2.domainInvariant (T.poincare.pureTranslation x) T.fields.vacuum.2⟩ :
-        T.fields.domain) = T.fields.vacuum :=
-    Subtype.ext (hT.w2.vacuumInvariant _)
-  rw [h3, h2, hl, T.translationCompatibility] at h1
+  rw [h3, h2, T.translationCompatibility] at h1
   exact h1
 
-lemma win_norm_fix (hT : T.Axioms) {l : L.carrier}
-    (hl : ∀ x, T.poincare.onLabels (T.poincare.pureTranslation x) l = l) (n : ℕ) :
-    ‖(T.fields.field l (win n) T.fields.vacuum).1‖ ≤
-      (2 * (n : ℝ) + 1) ^ 3 * ‖(T.fields.field l tileTest T.fields.vacuum).1‖ := by
-  have h1 : (T.fields.field l (win n) T.fields.vacuum).1 =
-      ∑ j ∈ cube n, T.translations.operator (lat j)
-        (T.fields.field l tileTest T.fields.vacuum).1 := by
-    simp_rw [trans_fix T hT hl]
-    unfold win
-    rw [map_sum, LinearMap.sum_apply, Submodule.coe_sum]
-  rw [h1]
-  refine (norm_sum_le _ _).trans ?_
-  simp_rw [T.translations.unitary]
-  rw [Finset.sum_const, nsmul_eq_mul]
-  refine mul_le_mul_of_nonneg_right (le_of_eq ?_) (norm_nonneg _)
-  unfold cube
-  rw [Fintype.card_piFinset_const, Int.card_Icc]
-  have : ((n : ℤ) + 1 - -(n : ℤ)).toNat = 2 * n + 1 := by omega
-  rw [this]
-  push_cast
-  simp
+/-- Translate a word, labels included. -/
+def mv (x : Spacetime) (w : List (L.carrier × YangMills.TestFunction)) :
+    List (L.carrier × YangMills.TestFunction) :=
+  w.map fun a => (T.poincare.onLabels (T.poincare.pureTranslation x) a.1, sh x a.2)
 
-/-- A gapped charge annihilates the vacuum: the two-point function of moved fields is
-stationary. -/
-theorem pair_stationary (hT : T.Axioms) {θ : L.carrier}
-    (hfix : ∀ x, T.poincare.onLabels (T.poincare.pureTranslation x) θ = θ)
-    (hadj : T.adjointLabel θ = -θ) (hc : WardCharge T θ) {b : ℝ} (hb : 0 < b)
+lemma cov_app (hT : T.Axioms) (x : Spacetime) (w : List (L.carrier × YangMills.TestFunction))
+    (ψ φ : T.fields.domain) (h : T.translations.operator x ψ.1 = φ.1) :
+    T.translations.operator x (app T w ψ).1 = (app T (mv T x w) φ).1 := by
+  induction w with
+  | nil => exact h
+  | cons a w ih => exact cov_field T hT x a.1 a.2 _ _ ih
+
+lemma mv_mv (hT : T.Axioms) (x : Spacetime) (r : ℝ)
+    (w : List (L.carrier × YangMills.TestFunction)) :
+    mv T x (shw r (mv T (-x) w)) = shw r w := by
+  unfold mv shw
+  rw [List.map_map, List.map_map]
+  refine List.map_congr_left fun a _ => ?_
+  simp only [Function.comp_apply]
+  refine Prod.ext ?_ ?_
+  · change T.poincare.onLabels _ (T.poincare.onLabels _ a.1) = a.1
+    rw [← hT.w2.labelComposition, ← T.poincare.translationAdd, add_neg_cancel,
+      T.poincare.translationZero, hT.w2.labelIdentity]
+  · change sh x (sh (spt r) (sh (-x) a.2)) = sh (spt r) a.2
+    rw [sh_sh, sh_sh]
+    congr 1
+    abel
+
+/-- A charge moved by a time translation is again a charge. -/
+lemma ward_move (hT : T.Axioms) {θ : L.carrier} (hc : WardCharge T θ) (t : ℝ) :
+    WardCharge T (lt T θ t) := by
+  intro u w h g χ hu hw hh hg hg' hχ hχ' hint hwin
+  let x := tpt t
+  have e1 : ∀ y : Spacetime, time (y - -x) = time y + t := by
+    intro y
+    change y 3 - (-x) 3 = y 3 + t
+    simp [x, tpt]
+  have e2 : ∀ y : Spacetime, spatial (y - -x) = spatial y := by
+    intro y
+    ext i
+    change y i.castSucc - (-x) i.castSucc = y i.castSucc
+    have : i.castSucc ≠ (3 : Fin 4) := (Fin.castSucc_lt_last i).ne
+    simp [x, tpt, this]
+  have hcs : ∀ {w : List (L.carrier × YangMills.TestFunction)}, Cs w → Cs (mv T (-x) w) := by
+    intro w hw a ha
+    obtain ⟨c, hc', rfl⟩ := List.mem_map.1 ha
+    exact sh_cs (hw c hc') _
+  have h1 := hc (mv T (-x) u) (mv T (-x) w) (sh (-x) h) (fun s => g (s + t)) χ (hcs hu) (hcs hw) (by
+      intro y
+      rw [sh_apply, hh, e1, e2]) (hg.comp (by fun_prop))
+    (hg'.comp_homeomorph (Homeomorph.addRight t)) hχ hχ'
+    (by rw [integral_add_right_eq_self g t, hint]) (by
+      intro s hs a ha z hz y hy
+      obtain ⟨c, hc', rfl⟩ := List.mem_map.1 ha
+      have hs' : s + t ∈ tsupport g :=
+        tsupport_comp_subset_preimage g (f := fun s => s + t) (by fun_prop) hs
+      refine hwin (s + t) hs' c hc' (z - -x) (sh_tsupport hz) y ?_
+      rw [e1, e2]
+      have : s + t - (time z + t) = s - time z := by ring
+      rwa [this])
+  have hΩ : T.translations.operator x T.fields.vacuum.1 = T.fields.vacuum.1 := vac_trans T hT x
+  have hmm : ∀ v : List (L.carrier × YangMills.TestFunction), mv T x (mv T (-x) v) = v := by
+    intro v
+    have := mv_mv T hT x 0 v
+    rwa [shw_zero, shw_zero] at this
+  have hsh : sh x (sh (-x) h) = h := by rw [sh_sh, add_neg_cancel, sh_zero]
+  have hin : ∀ a b : T.fields.domain, T.translations.operator x a.1 = b.1 →
+      inner ℂ T.fields.vacuum.1 (app T (mv T (-x) u) a).1 =
+        inner ℂ T.fields.vacuum.1 (app T u b).1 := by
+    intro a b hab
+    have e := cov_app T hT x (mv T (-x) u) a b hab
+    rw [hmm] at e
+    rw [← e]
+    conv_rhs => rw [← hΩ]
+    exact (inner_of_norm _ (T.translations.unitary _) _ _).symm
+  have h4 := h1.congr_deriv (g' := inner ℂ T.fields.vacuum.1
+      (app T u (T.fields.field (lt T θ t) h (app T w T.fields.vacuum))).1 -
+    inner ℂ T.fields.vacuum.1
+      (app T u (app T w (T.fields.field (lt T θ t) h T.fields.vacuum))).1) (by
+    congr 1
+    · refine hin _ _ ?_
+      rw [cov_field T hT x θ _ _ _ (cov_app T hT x _ _ _ hΩ), hmm, hsh]
+      rfl
+    · refine hin _ _ ?_
+      rw [cov_app T hT x _ _ _ (cov_field T hT x θ _ _ _ hΩ), hmm, hsh]
+      rfl)
+  refine h4.congr_of_eventuallyEq (Eventually.of_forall fun r => ?_)
+  refine (hin _ _ ?_).symm
+  have := cov_app T hT x (shw r (mv T (-x) w)) _ _ hΩ
+  rwa [mv_mv T hT] at this
+
+/-- Moving the adjoint charge vector in time. -/
+lemma adj_move (hT : T.Axioms) (θ : L.carrier) (h : YangMills.TestFunction) (t : ℝ)
+    (Y : T.fields.domain) :
+    inner ℂ (T.translations.operator (tpt t)
+        (T.fields.field (T.adjointLabel θ) (conjugateTest h) T.fields.vacuum).1) Y.1 =
+      inner ℂ T.fields.vacuum.1 (T.fields.field (lt T θ t) (sh (tpt t) h) Y).1 := by
+  let Z : T.fields.domain := ⟨T.translations.operator (-tpt t) Y.1, by
+    rw [← T.translationCompatibility]
+    exact hT.w2.domainInvariant _ Y.2⟩
+  have hZ : T.translations.operator (tpt t) Z.1 = Y.1 := by
+    have := DFunLike.congr_fun (T.translations.add (tpt t) (-tpt t)) Y.1
+    rw [ContinuousLinearMap.comp_apply, add_neg_cancel, T.translations.identity] at this
+    exact this
+  have e : (T.fields.field (lt T θ t) (sh (tpt t) h) Y).1 =
+      T.translations.operator (tpt t) (T.fields.field θ h Z).1 :=
+    (cov_field T hT (tpt t) θ h Z Y hZ).symm
+  rw [e, ← hZ, inner_of_norm _ (T.translations.unitary _)]
+  conv_rhs => rw [← vac_trans T hT (tpt t)]
+  rw [inner_of_norm _ (T.translations.unitary _)]
+  exact (flip_adj T hT θ h T.fields.vacuum Z).symm
+
+/-- The adjoint word. -/
+def adw (w : List (L.carrier × YangMills.TestFunction)) :
+    List (L.carrier × YangMills.TestFunction) :=
+  (w.map fun a => (T.adjointLabel a.1, conjugateTest a.2)).reverse
+
+lemma app_append (w v : List (L.carrier × YangMills.TestFunction)) (ψ : T.fields.domain) :
+    app T (w ++ v) ψ = app T w (app T v ψ) := List.foldr_append
+
+lemma adw_inner (hT : T.Axioms) (w : List (L.carrier × YangMills.TestFunction))
+    (ψ B : T.fields.domain) :
+    inner ℂ (app T w ψ).1 B.1 = inner ℂ ψ.1 (app T (adw T w) B).1 := by
+  induction w generalizing B with
+  | nil => rfl
+  | cons a w ih =>
+    have h1 : adw T (a :: w) = adw T w ++ [(T.adjointLabel a.1, conjugateTest a.2)] := by
+      simp [adw]
+    rw [h1, app_append, ← ih]
+    exact hT.w1.adjoint a.1 a.2 (app T w ψ) B
+
+lemma adw_cs {w : List (L.carrier × YangMills.TestFunction)} (hw : Cs w) : Cs (adw T w) := by
+  intro a ha
+  obtain ⟨c, hc, rfl⟩ := List.mem_map.1 (List.mem_reverse.1 ha)
+  change HasCompactSupport (conjugateTest c.2 : Spacetime → ℂ)
+  unfold HasCompactSupport
+  rw [conj_tsupport]
+  exact hw c hc
+
+lemma adw_shw (r : ℝ) (w : List (L.carrier × YangMills.TestFunction)) :
+    adw T (shw r w) = shw r (adw T w) := by
+  unfold adw shw
+  rw [List.map_reverse, List.map_map, List.map_map]
+  congr 1
+
+lemma pow_exp_limit (K : ℕ) (m : ℕ) {b : ℝ} (hb : 0 < b) (C : ℝ) :
+    Tendsto (fun k : ℕ => C * ((2 * ((k : ℝ) + (m : ℕ)) + 1) ^ K *
+      Real.exp (-(b / 2 * k)))) atTop (𝓝 0) := by
+  have h1 := (Real.tendsto_pow_mul_exp_neg_atTop_nhds_zero K).comp
+    ((tendsto_natCast_atTop_atTop (R := ℝ)).const_mul_atTop (show 0 < b / 2 by positivity))
+  have h2 := h1.const_mul (((2 * (m : ℝ) + 3) / (b / 2)) ^ K)
+  rw [mul_zero] at h2
+  have h3 : Tendsto (fun k : ℕ => (2 * ((k : ℝ) + (m : ℕ)) + 1) ^ K *
+      Real.exp (-(b / 2 * k))) atTop (𝓝 0) := by
+    refine squeeze_zero' (Eventually.of_forall fun k => by positivity) ?_ h2
+    filter_upwards [eventually_ge_atTop 1] with k hk
+    have hk' : (1 : ℝ) ≤ k := by exact_mod_cast hk
+    simp only [Function.comp_apply]
+    rw [← mul_assoc, ← mul_pow]
+    gcongr
+    have : (2 * (m : ℝ) + 3) / (b / 2) * (b / 2 * k) = (2 * m + 3) * k := by field_simp
+    rw [this]
+    nlinarith [(Nat.cast_nonneg m : (0 : ℝ) ≤ m)]
+  simpa using h3.const_mul C
+
+/-- A gapped charge has no expectation of commutators in the vacuum. -/
+theorem expect_stationary (hT : T.Axioms) {θ : L.carrier} (hc : WardCharge T θ) {b : ℝ}
+    (hb : 0 < b)
     (hgap : ∀ f : YangMills.TestFunction,
       T.energyMomentum.projection {p | 0 < time p ∧ time p < b}
         (T.fields.field θ f T.fields.vacuum).1 = 0)
-    {wA wB : List (L.carrier × YangMills.TestFunction)} (hA : Cs wA) (hB : Cs wB)
-    {v w : H.carrier}
-    (hv : HasDerivAt (fun s : ℝ => (app T (shw s wA) T.fields.vacuum).1) v 0)
-    (hw : HasDerivAt (fun s : ℝ => (app T (shw s wB) T.fields.vacuum).1) w 0) :
-    inner ℂ (app T wA T.fields.vacuum).1 w +
-      inner ℂ v (app T wB T.fields.vacuum).1 = 0 := by
-  obtain ⟨r1, hr1⟩ := word_bound hA
-  obtain ⟨r2, hr2⟩ := word_bound hB
-  let r := max (max r1 r2) 0
+    (hgap' : ∀ f : YangMills.TestFunction,
+      T.energyMomentum.projection {p | 0 < time p ∧ time p < b}
+        (T.fields.field (T.adjointLabel θ) f T.fields.vacuum).1 = 0)
+    {X : List (L.carrier × YangMills.TestFunction)} (hX : Cs X) {d : ℂ}
+    (hv : HasDerivAt (fun s : ℝ =>
+      inner ℂ T.fields.vacuum.1 (app T (shw s X) T.fields.vacuum).1) d 0) :
+    d = 0 := by
+  obtain ⟨r1, hr1⟩ := word_bound hX
+  let r := max r1 0
   have hr0 : 0 ≤ r := le_max_right _ _
-  have hrf : ∀ a ∈ wA, ∀ z ∈ tsupport (a.2 : Spacetime → ℂ), ‖z‖ ≤ r := fun a ha z hz =>
-    (hr1 a ha z hz).trans ((le_max_left _ _).trans (le_max_left _ _))
-  have hrg : ∀ a ∈ wB, ∀ z ∈ tsupport (a.2 : Spacetime → ℂ), ‖z‖ ≤ r := fun a ha z hz =>
-    (hr2 a ha z hz).trans ((le_max_right _ _).trans (le_max_left _ _))
+  have hr : ∀ a ∈ X, ∀ z ∈ tsupport (a.2 : Spacetime → ℂ), ‖z‖ ≤ r := fun a ha z hz =>
+    (hr1 a ha z hz).trans (le_max_left _ _)
   let Ω := T.fields.vacuum
-  let A := app T wA Ω
-  let B := app T wB Ω
-  obtain ⟨a₁, ha₁⟩ := app_adj T hT wA B
-  obtain ⟨a₂, ha₂⟩ := app_adj T hT wB A
-  have ha₂' : ∀ ψ : T.fields.domain, inner ℂ A.1 (app T wB ψ).1 = inner ℂ a₂.1 ψ.1 := by
+  let a₁ := app T X Ω
+  let a₂ := app T (adw T X) Ω
+  obtain ⟨C, K, hC, -, hgrow⟩ := win_growth2 T hT θ (T.adjointLabel θ)
+  have ha₂ : ∀ ψ : T.fields.domain, inner ℂ Ω.1 (app T X ψ).1 = inner ℂ a₂.1 ψ.1 := by
     intro ψ
-    rw [← inner_conj_symm, ha₂, inner_conj_symm]
-  let E := ‖(T.fields.field θ tileTest Ω).1‖
-  let D := inner ℂ A.1 w + inner ℂ v B.1
-  have hreal : ∀ (n : ℕ) (t : ℝ), conjugateTest (sh (tpt t) (win n)) = sh (tpt t) (win n) := by
-    intro n t
-    ext x
-    rw [conj_apply, sh_apply, win_apply, Complex.conj_ofReal]
-  have hanti : ∀ (n : ℕ) (t : ℝ) (x y : T.fields.domain),
-      inner ℂ (T.fields.field θ (sh (tpt t) (win n)) x).1 y.1 =
-        -inner ℂ x.1 (T.fields.field θ (sh (tpt t) (win n)) y).1 := by
-    intro n t x y
-    rw [hT.w1.adjoint, hadj, hreal, map_neg, LinearMap.neg_apply, LinearMap.neg_apply,
-      Submodule.coe_neg, inner_neg_right]
-  have hsh0 : ∀ n : ℕ, sh (tpt 0) (win n) = win n := by
-    intro n
-    ext x
-    rw [sh_apply]
-    congr 1
-    ext i
-    simp [tpt]
-  have hest : ∀ k : ℕ, 1 ≤ k → ‖D‖ ≤
-      (10 * (E * ‖a₁.1‖ + ‖a₂.1‖ * E)) *
-        ((2 * ((k : ℝ) + (⌈2 * r + 2⌉₊ : ℕ)) + 1) ^ 3 * Real.exp (-(b / 2 * k))) := by
+    rw [← inner_conj_symm, adw_inner T hT, inner_conj_symm]
+  have hest : ∀ k : ℕ, 1 ≤ k → ‖d‖ ≤ (10 * (C * ‖a₁.1‖ + ‖a₂.1‖ * C)) *
+      ((2 * ((k : ℝ) + (⌈2 * r + 2⌉₊ : ℕ)) + 1) ^ K * Real.exp (-(b / 2 * k))) := by
     intro k hk
     let n := k + ⌈2 * r + 2⌉₊
     have hn : (k : ℝ) + 2 * r + 2 ≤ n := by
@@ -1570,111 +1819,128 @@ theorem pair_stationary (hT : T.Axioms) {θ : L.carrier}
       linarith
     have hk0 : (0 : ℝ) < k := by exact_mod_cast hk
     let ζ := T.fields.field θ (win n) Ω
-    have hζ : ‖ζ.1‖ ≤ (2 * (n : ℝ) + 1) ^ 3 * E := win_norm_fix T hT hfix n
-    have hanti0 : ∀ x y : T.fields.domain, inner ℂ (T.fields.field θ (win n) x).1 y.1 =
-        -inner ℂ x.1 (T.fields.field θ (win n) y).1 := by
-      intro x y
-      have := hanti n 0 x y
-      rwa [hsh0] at this
-    have hmain := gaussian_cluster T hT hb hk0 (ξ := -ζ.1) (ζ := ζ.1) (a₁ := a₁.1)
-      (a₂ := a₂.1) (D := D) (by rw [map_neg, hgap, neg_zero]) (hgap _) (by
-        have h1 : inner ℂ ζ.1 Ω.1 = -inner ℂ Ω.1 ζ.1 := hanti0 Ω Ω
-        have h2 : inner ℂ Ω.1 a₁.1 = inner ℂ A.1 B.1 := (ha₁ Ω).symm
-        have h3 : inner ℂ a₂.1 Ω.1 = inner ℂ A.1 B.1 := (ha₂' Ω).symm
-        rw [inner_neg_left, h1, h2, h3, neg_neg]
+    let ξ := T.fields.field (T.adjointLabel θ) (conjugateTest (win n)) Ω
+    have hreal : conjugateTest (win n) = win n := by
+      ext x
+      rw [conj_apply, win_apply, Complex.conj_ofReal]
+    have hζ : ‖ζ.1‖ ≤ C * (2 * (n : ℝ) + 1) ^ K := (hgrow n).1
+    have hξ : ‖ξ.1‖ ≤ C * (2 * (n : ℝ) + 1) ^ K := by
+      simp only [ξ, hreal]
+      exact (hgrow n).2
+    have hmain := gaussian_cluster T hT hb hk0 (ξ := ξ.1) (ζ := ζ.1) (a₁ := a₁.1)
+      (a₂ := a₂.1) (D := d) (hgap' _) (hgap _) (by
+        have h1 : inner ℂ ξ.1 Ω.1 = inner ℂ Ω.1 ζ.1 := (flip_adj T hT θ (win n) Ω Ω).symm
+        have h3 : inner ℂ a₂.1 Ω.1 = inner ℂ Ω.1 a₁.1 := (ha₂ Ω).symm
+        rw [h1, h3]
         exact mul_comm _ _) (by
         intro t ht
-        have e1 := hv.unique (ward_at T hc hA hrf hn ht)
-        have e2 := hw.unique (ward_at T hc hB hrg hn ht)
+        have e1 : d = inner ℂ Ω.1 (T.fields.field (lt T θ t) (sh (tpt t) (win n)) a₁).1 -
+            inner ℂ Ω.1 (app T X (T.fields.field (lt T θ t) (sh (tpt t) (win n)) Ω)).1 :=
+          hv.unique (ward_at T (ward_move T hT hc t) (u := []) (by simp [Cs]) hX hr hn ht)
         have e3 : T.translations.operator (tpt t) ζ.1 =
-            (T.fields.field θ (sh (tpt t) (win n)) Ω).1 := trans_fix T hT hfix _ _
-        rw [map_neg, e3]
-        simp only [D]
-        rw [e1, e2, inner_sub_left, inner_sub_right, inner_neg_left]
-        have e4 : inner ℂ (T.fields.field θ (sh (tpt t) (win n)) A).1 B.1 =
-            -inner ℂ A.1 (T.fields.field θ (sh (tpt t) (win n)) B).1 := hanti n t A B
-        have e5 : inner ℂ (app T wA (T.fields.field θ (sh (tpt t) (win n)) Ω)).1 B.1 =
-            inner ℂ (T.fields.field θ (sh (tpt t) (win n)) Ω).1 a₁.1 := ha₁ _
-        have e6 : inner ℂ A.1 (app T wB (T.fields.field θ (sh (tpt t) (win n)) Ω)).1 =
-            inner ℂ a₂.1 (T.fields.field θ (sh (tpt t) (win n)) Ω).1 := ha₂' _
-        symm
-        change inner ℂ A.1 (T.fields.field θ (sh (tpt t) (win n)) B).1 -
-          inner ℂ A.1 (app T wB (T.fields.field θ (sh (tpt t) (win n)) Ω)).1 +
-          (inner ℂ (T.fields.field θ (sh (tpt t) (win n)) A).1 B.1 -
-          inner ℂ (app T wA (T.fields.field θ (sh (tpt t) (win n)) Ω)).1 B.1) = _
-        rw [e4, e5, e6]
-        ring)
+            (T.fields.field (lt T θ t) (sh (tpt t) (win n)) Ω).1 :=
+          cov_field T hT _ θ _ Ω Ω (vac_trans T hT _)
+        rw [e1, e3, ha₂]
+        congr 1
+        exact adj_move T hT θ (win n) t a₁)
     refine hmain.trans ?_
-    rw [norm_neg]
     have hncast : (n : ℝ) = (k : ℝ) + (⌈2 * r + 2⌉₊ : ℕ) := by simp only [n]; push_cast; ring
     rw [← hncast]
-    have h1 : ‖ζ.1‖ * ‖a₁.1‖ ≤ (2 * (n : ℝ) + 1) ^ 3 * E * ‖a₁.1‖ := by gcongr
-    have h2 : ‖a₂.1‖ * ‖ζ.1‖ ≤ ‖a₂.1‖ * ((2 * (n : ℝ) + 1) ^ 3 * E) := by gcongr
+    have h1 : ‖ξ.1‖ * ‖a₁.1‖ ≤ C * (2 * (n : ℝ) + 1) ^ K * ‖a₁.1‖ := by gcongr
+    have h2 : ‖a₂.1‖ * ‖ζ.1‖ ≤ ‖a₂.1‖ * (C * (2 * (n : ℝ) + 1) ^ K) := by gcongr
     have he : -(b * (k : ℝ) / 2) = -(b / 2 * k) := by ring
     rw [he]
-    calc _ ≤ 10 * ((2 * (n : ℝ) + 1) ^ 3 * E * ‖a₁.1‖ + ‖a₂.1‖ * ((2 * (n : ℝ) + 1) ^ 3 * E)) *
+    calc _ ≤ 10 * (C * (2 * (n : ℝ) + 1) ^ K * ‖a₁.1‖ + ‖a₂.1‖ * (C * (2 * (n : ℝ) + 1) ^ K)) *
           Real.exp (-(b / 2 * k)) := by gcongr
       _ = _ := by ring
-  have hlim : Tendsto (fun k : ℕ => (10 * (E * ‖a₁.1‖ + ‖a₂.1‖ * E)) *
-      ((2 * ((k : ℝ) + (⌈2 * r + 2⌉₊ : ℕ)) + 1) ^ 3 * Real.exp (-(b / 2 * k)))) atTop
-      (𝓝 0) := by
-    have hp : ∀ j : ℕ, Tendsto (fun k : ℕ => (k : ℝ) ^ j * Real.exp (-(b / 2 * k))) atTop
-        (𝓝 0) := by
-      intro j
-      have h1 := (Real.tendsto_pow_mul_exp_neg_atTop_nhds_zero j).comp
-        ((tendsto_natCast_atTop_atTop (R := ℝ)).const_mul_atTop (show 0 < b / 2 by positivity))
-      have h2 := h1.const_mul ((b / 2) ^ j)⁻¹
-      rw [mul_zero] at h2
-      refine h2.congr fun k => ?_
-      simp only [Function.comp_apply]
-      rw [mul_pow]
-      have : (b / 2) ^ j ≠ 0 := by positivity
-      field_simp
-    let q : ℝ := 2 * (⌈2 * r + 2⌉₊ : ℕ) + 1
-    have h := ((((hp 3).const_mul 8).add ((hp 2).const_mul (12 * q))).add
-      ((hp 1).const_mul (6 * q ^ 2))).add ((hp 0).const_mul (q ^ 3))
-    have h' := h.const_mul (10 * (E * ‖a₁.1‖ + ‖a₂.1‖ * E))
-    simp only [mul_zero, add_zero] at h'
-    refine h'.congr fun k => ?_
-    simp only [q]
-    ring
-  have h0 : ‖D‖ ≤ 0 := ge_of_tendsto hlim (by
+  have h0 : ‖d‖ ≤ 0 := ge_of_tendsto (pow_exp_limit K _ hb _) (by
     filter_upwards [eventually_ge_atTop 1] with k hk using hest k hk)
   exact norm_le_zero_iff.1 h0
 
 lemma word_deriv {θ : L.carrier} (hc : WardCharge T θ)
-    {w : List (L.carrier × YangMills.TestFunction)} (hw : Cs w) (R : ℝ) : ∃ v,
-      HasDerivAt (fun s : ℝ => (app T (shw s (shw R w)) T.fields.vacuum).1) v 0 ∧
-      HasDerivAt (fun s : ℝ => (app T (shw s w) T.fields.vacuum).1) v R := by
+    {u w : List (L.carrier × YangMills.TestFunction)} (hu : Cs u) (hw : Cs w) (R : ℝ) : ∃ v,
+      HasDerivAt (fun s : ℝ => inner ℂ T.fields.vacuum.1
+        (app T u (app T (shw s (shw R w)) T.fields.vacuum)).1) v 0 ∧
+      HasDerivAt (fun s : ℝ => inner ℂ T.fields.vacuum.1
+        (app T u (app T (shw s w) T.fields.vacuum)).1) v R := by
   obtain ⟨r, hr⟩ := word_bound (shw_cs hw R)
   obtain ⟨n, hn⟩ := exists_nat_ge (0 + 2 * r + 2)
-  have h1 := ward_at T hc (t := 0) (shw_cs hw R) hr hn (by simp)
+  have h1 := ward_at T hc (t := 0) hu (shw_cs hw R) hr hn (by simp)
   refine ⟨_, h1, ?_⟩
   have h2 := HasDerivAt.comp_sub_const R R
-    (f := fun s : ℝ => (app T (shw s (shw R w)) T.fields.vacuum).1) (by rwa [sub_self])
+    (f := fun s : ℝ => inner ℂ T.fields.vacuum.1
+      (app T u (app T (shw s (shw R w)) T.fields.vacuum)).1) (by rwa [sub_self])
   simpa only [shw_shw, sub_add_cancel] using h2
 
 /-- With a gapped charge, moving all points and keeping all labels preserves inner products. -/
-theorem word_invariant (hT : T.Axioms) {θ : L.carrier}
-    (hfix : ∀ x, T.poincare.onLabels (T.poincare.pureTranslation x) θ = θ)
-    (hadj : T.adjointLabel θ = -θ) (hc : WardCharge T θ) {b : ℝ} (hb : 0 < b)
+theorem word_invariant (hT : T.Axioms) {θ : L.carrier} (hc : WardCharge T θ) {b : ℝ}
+    (hb : 0 < b)
     (hgap : ∀ f : YangMills.TestFunction,
       T.energyMomentum.projection {p | 0 < time p ∧ time p < b}
         (T.fields.field θ f T.fields.vacuum).1 = 0)
+    (hgap' : ∀ f : YangMills.TestFunction,
+      T.energyMomentum.projection {p | 0 < time p ∧ time p < b}
+        (T.fields.field (T.adjointLabel θ) f T.fields.vacuum).1 = 0)
     {wA wB : List (L.carrier × YangMills.TestFunction)} (hA : Cs wA) (hB : Cs wB) (R : ℝ) :
     inner ℂ (app T (shw R wA) T.fields.vacuum).1 (app T (shw R wB) T.fields.vacuum).1 =
       inner ℂ (app T wA T.fields.vacuum).1 (app T wB T.fields.vacuum).1 := by
-  have hG : ∀ s : ℝ, HasDerivAt (fun s : ℝ =>
-      inner ℂ (app T (shw s wA) T.fields.vacuum).1 (app T (shw s wB) T.fields.vacuum).1) 0 s := by
+  let X := adw T wA ++ wB
+  have hX : Cs X := by
+    intro a ha
+    rcases List.mem_append.1 ha with h | h
+    · exact adw_cs T hA a h
+    · exact hB a h
+  have he : ∀ s : ℝ, inner ℂ (app T (shw s wA) T.fields.vacuum).1
+      (app T (shw s wB) T.fields.vacuum).1 =
+      inner ℂ T.fields.vacuum.1 (app T (shw s X) T.fields.vacuum).1 := by
     intro s
-    obtain ⟨v, hv0, hv⟩ := word_deriv T hc hA s
-    obtain ⟨w, hw0, hw⟩ := word_deriv T hc hB s
-    have h1 := hv.inner ℂ hw
-    rwa [pair_stationary T hT hfix hadj hc hb hgap (shw_cs hA s) (shw_cs hB s) hv0 hw0] at h1
+    have : shw s X = shw s (adw T wA) ++ shw s wB := List.map_append
+    rw [this, app_append, ← adw_shw, adw_inner T hT]
+  have hG : ∀ s : ℝ, HasDerivAt (fun s : ℝ =>
+      inner ℂ T.fields.vacuum.1 (app T (shw s X) T.fields.vacuum).1) 0 s := by
+    intro s
+    obtain ⟨v, hv0, hv⟩ := word_deriv T hc (u := []) (by simp [Cs]) hX s
+    have h2 := expect_stationary T hT hc hb hgap hgap' (shw_cs hX s) hv0
+    rw [h2] at hv
+    exact hv
   have h1 := is_const_of_deriv_eq_zero (fun s => (hG s).differentiableAt)
     (fun s => (hG s).deriv) R 0
-  simpa only [shw_zero] using h1
+  have h2 := he 0
+  simp only [shw_zero] at h1 h2
+  exact (he R).trans (h1.trans h2.symm)
 
+/-- A word of fields moved along the axis depends continuously on the displacement. -/
+lemma word_cont (hT : T.Axioms) {θ : L.carrier} (hc : WardCharge T θ)
+    {w : List (L.carrier × YangMills.TestFunction)} (hw : Cs w)
+    (hnorm : ∀ R : ℝ, ‖(app T (shw R w) T.fields.vacuum).1‖ = ‖(app T w T.fields.vacuum).1‖) :
+    Continuous fun R : ℝ => (app T (shw R w) T.fields.vacuum).1 := by
+  refine continuous_iff_continuousAt.2 fun R => ?_
+  let F : ℝ → H.carrier := fun R => (app T (shw R w) T.fields.vacuum).1
+  obtain ⟨v, -, hv⟩ := word_deriv T hc (adw_cs T (shw_cs hw R)) hw R
+  have h1 : ContinuousAt (fun s => inner ℂ (F R) (F s)) R := by
+    refine hv.continuousAt.congr (Eventually.of_forall fun s => ?_)
+    exact (adw_inner T hT (shw R w) T.fields.vacuum _).symm
+  have h2 : Tendsto (fun s => ‖F R - F s‖ ^ 2) (𝓝 R) (𝓝 0) := by
+    have h3 : Tendsto (fun s => ‖F R‖ ^ 2 - 2 * (inner ℂ (F R) (F s)).re + ‖F R‖ ^ 2) (𝓝 R)
+        (𝓝 (‖F R‖ ^ 2 - 2 * (inner ℂ (F R) (F R)).re + ‖F R‖ ^ 2)) :=
+      ((tendsto_const_nhds.sub ((Complex.continuous_re.continuousAt.comp h1).const_mul 2)).add
+        tendsto_const_nhds)
+    have h4 : (inner ℂ (F R) (F R)).re = ‖F R‖ ^ 2 := by
+      have := norm_sq_eq_re_inner (𝕜 := ℂ) (F R)
+      exact this.symm
+    rw [h4] at h3
+    have h5 : ‖F R‖ ^ 2 - 2 * ‖F R‖ ^ 2 + ‖F R‖ ^ 2 = 0 := by ring
+    rw [h5] at h3
+    refine h3.congr fun s => ?_
+    rw [norm_sub_sq (𝕜 := ℂ)]
+    have : ‖F s‖ = ‖F R‖ := (hnorm s).trans (hnorm R).symm
+    rw [this]
+    rfl
+  have h6 : Tendsto (fun s => ‖F R - F s‖) (𝓝 R) (𝓝 0) := by
+    have := h2.sqrt
+    simpa [Real.sqrt_sq (norm_nonneg _)] using this
+  refine tendsto_iff_norm_sub_tendsto_zero.2 (h6.congr fun s => ?_)
+  exact norm_sub_rev _ _
 end
 
 section Rigid
@@ -2401,27 +2667,32 @@ variable {H : HilbertSpace} {L : FieldLabels} (T : WightmanTheory H L)
 everything that can influence the field, the density `θ` generates translations. -/
 def LocalCharge {H : HilbertSpace} {L : FieldLabels} (T : WightmanTheory H L)
     (θ : L.carrier) : Prop :=
-  ∀ (l : L.carrier) (f h : YangMills.TestFunction) (g : ℝ → ℝ) (χ : Space → ℝ),
+  ∀ (m : L.carrier) (e : YangMills.TestFunction) (l : L.carrier) (f h : YangMills.TestFunction)
+    (g : ℝ → ℝ) (χ : Space → ℝ), HasCompactSupport (e : Spacetime → ℂ) →
     HasCompactSupport (f : Spacetime → ℂ) →
     (∀ x, h x = ((g (time x) * χ (spatial x) : ℝ) : ℂ)) →
     ContDiff ℝ ∞ g → HasCompactSupport g → ContDiff ℝ ∞ χ → HasCompactSupport χ →
     ∫ s, g s = 1 →
     (∀ s ∈ tsupport g, ∀ z ∈ tsupport (f : Spacetime → ℂ), ∀ y : Space,
       ‖y - spatial z‖ < |s - time z| + 1 → χ y = 1) →
-    HasDerivAt (fun r : ℝ => T.translations.operator (EuclideanSpace.single (0 : Axis) r)
-        (T.fields.field l f T.fields.vacuum).1)
-      ((T.fields.field θ h (T.fields.field l f T.fields.vacuum)).1 -
-        (T.fields.field l f (T.fields.field θ h T.fields.vacuum)).1) 0
+    HasDerivAt (fun r : ℝ => inner ℂ (T.fields.field m e T.fields.vacuum).1
+        (T.translations.operator (EuclideanSpace.single (0 : Axis) r)
+          (T.fields.field l f T.fields.vacuum).1))
+      (inner ℂ (T.fields.field m e T.fields.vacuum).1
+        ((T.fields.field θ h (T.fields.field l f T.fields.vacuum)).1 -
+          (T.fields.field l f (T.fields.field θ h T.fields.vacuum)).1)) 0
 
 lemma charge_at {θ : L.carrier} (hc : LocalCharge T θ) {l : L.carrier} {f : YangMills.TestFunction} {r ρ t : ℝ}
+    {m : L.carrier} {e : YangMills.TestFunction} (he : HasCompactSupport (e : Spacetime → ℂ))
     (hf : HasCompactSupport (f : Spacetime → ℂ))
     (hr : ∀ z ∈ tsupport (f : Spacetime → ℂ), ‖z‖ ≤ r) {n : ℕ} (hn : ρ + 2 * r + 2 ≤ n)
     (ht : |t| ≤ ρ) :
-    HasDerivAt (fun s : ℝ => T.translations.operator (spt s)
-        (T.fields.field l f T.fields.vacuum).1)
-      ((T.fields.field θ (sh (tpt t) (win n)) (T.fields.field l f T.fields.vacuum)).1 -
-        (T.fields.field l f (T.fields.field θ (sh (tpt t) (win n)) T.fields.vacuum)).1) 0 := by
-  refine hc l f _ (fun s => g0 (s - t)) (chi n) hf ?_ (g0_smooth.comp (by fun_prop)) ?_
+    HasDerivAt (fun s : ℝ => inner ℂ (T.fields.field m e T.fields.vacuum).1
+        (T.translations.operator (spt s) (T.fields.field l f T.fields.vacuum).1))
+      (inner ℂ (T.fields.field m e T.fields.vacuum).1
+        ((T.fields.field θ (sh (tpt t) (win n)) (T.fields.field l f T.fields.vacuum)).1 -
+          (T.fields.field l f (T.fields.field θ (sh (tpt t) (win n)) T.fields.vacuum)).1)) 0 := by
+  refine hc m e l f _ (fun s => g0 (s - t)) (chi n) he hf ?_ (g0_smooth.comp (by fun_prop)) ?_
     (chi_smooth n) (chi_supp n) ?_ ?_
   · intro x
     rw [sh_apply, win_apply]
@@ -2469,9 +2740,11 @@ theorem change_small (hT : T.Axioms)
       ‖(T.fields.field p (sh (spt R) F)
           (T.fields.field q (sh (spt R) K) T.fields.vacuum)).1‖ =
         ‖(T.fields.field p F (T.fields.field q K T.fields.vacuum)).1‖)
-    {θ : L.carrier} (hθ : ∀ x, T.poincare.onLabels (T.poincare.pureTranslation x) θ = θ)
-    (hθ' : ∀ x, T.poincare.onLabels (T.poincare.pureTranslation x) (T.adjointLabel θ) =
-      T.adjointLabel θ) (hc : LocalCharge T θ) {b : ℝ} (hb : 0 < b)
+    {θ : L.carrier} (hc : ∀ t, LocalCharge T (lt T θ t)) {C : ℝ} {K : ℕ} (hC : 0 ≤ C)
+    (hK : 1 ≤ K) (hgrow : ∀ n : ℕ,
+      ‖(T.fields.field θ (win n) T.fields.vacuum).1‖ ≤ C * (2 * (n : ℝ) + 1) ^ K ∧
+      ‖(T.fields.field (T.adjointLabel θ) (win n) T.fields.vacuum).1‖ ≤
+        C * (2 * (n : ℝ) + 1) ^ K) {b : ℝ} (hb : 0 < b)
     (hgap : ∀ f : YangMills.TestFunction,
       T.energyMomentum.projection {p | 0 < time p ∧ time p < b}
         (T.fields.field θ f T.fields.vacuum).1 = 0)
@@ -2480,27 +2753,26 @@ theorem change_small (hT : T.Axioms)
         (T.fields.field (T.adjointLabel θ) f T.fields.vacuum).1 = 0)
     (l : L.carrier) (f : YangMills.TestFunction) {r : ℝ} (hr1 : 1 ≤ r)
     (hf : HasCompactSupport (f : Spacetime → ℂ))
-    (hr : ∀ z ∈ tsupport (f : Spacetime → ℂ), ‖z‖ ≤ r) {w : H.carrier}
-    (hw : HasDerivAt (fun s : ℝ => T.translations.operator (spt s)
-        (T.fields.field l f T.fields.vacuum).1) w 0) :
-    ∃ B : ℝ, 0 ≤ B ∧ ∀ (R : ℝ) (n : ℕ), 16 * (r + 2) ≤ R → R / 8 + 2 * r + 2 ≤ n →
+    (hr : ∀ z ∈ tsupport (f : Spacetime → ℂ), ‖z‖ ≤ r) :
+    ∃ B : ℝ, 0 ≤ B ∧ ∀ (R : ℝ) (n : ℕ) (d : ℂ),
+      HasDerivAt (fun s : ℝ => inner ℂ (T.fields.field l (sh (spt (-R)) f) T.fields.vacuum).1
+        (T.translations.operator (spt s) (T.fields.field l f T.fields.vacuum).1)) d 0 →
+      16 * (r + 2) ≤ R → R / 8 + 2 * r + 2 ≤ n →
       (n : ℝ) ≤ R / 8 + 2 * r + 3 →
-      ‖inner ℂ (T.fields.field l f T.fields.vacuum).1 (T.translations.operator (spt R) w)‖ ≤
-        B * (2 * (n : ℝ) + 1) ^ 3 * Real.exp (-(b * R / 16)) := by
+      ‖d‖ ≤
+        B * (2 * (n : ℝ) + 1) ^ K * Real.exp (-(b * R / 16)) := by
   let l' := T.adjointLabel l
   let Ω := T.fields.vacuum
   let N₁ := ‖(T.fields.field (T.adjointLabel l') (conjugateTest (conjugateTest f))
     (T.fields.field l' (conjugateTest f) Ω)).1‖
   let N₂ := ‖(T.fields.field l' (conjugateTest f) (T.fields.field l f Ω)).1‖
-  let E₁ := ‖(T.fields.field (T.adjointLabel θ) tileTest Ω).1‖
-  let E₂ := ‖(T.fields.field θ tileTest Ω).1‖
   let A := N₁ * N₂ + 1
   have hN : 0 ≤ N₁ * N₂ := mul_nonneg (norm_nonneg _) (norm_nonneg _)
   have hroot : ∀ q : ℝ, 0 ≤ q → q ^ 2 ≤ N₁ * N₂ → q ≤ A := by
     intro q hq h
     simp only [A]
     nlinarith [sq_nonneg (q - 1)]
-  refine ⟨10 * (E₁ * A + A * E₂), by positivity, fun R n hR hn hn' => ?_⟩
+  refine ⟨10 * (C * A + A * C), by positivity, fun R n d hw hR hn hn' => ?_⟩
   let ρ := R / 8
   have hρ : 2 * r + 4 ≤ ρ := by simp only [ρ]; linarith
   have hρ0 : 0 < ρ := by linarith
@@ -2562,22 +2834,6 @@ theorem change_small (hT : T.Axioms)
     have := (abs_le.1 h4).1
     simp only [ρ] at hρ ⊢
     linarith
-  have huR : T.translations.operator (spt (-R)) (T.fields.field l f Ω).1 =
-      (T.fields.field l fR Ω).1 := hone _ l f hf
-  have hpair : ∀ v, inner ℂ (T.fields.field l f Ω).1 (T.translations.operator (spt R) v) =
-      inner ℂ (T.fields.field l fR Ω).1 v := by
-    intro v
-    have h1 := inner_of_norm _ (T.translations.unitary (spt R))
-      (T.translations.operator (spt (-R)) (T.fields.field l f Ω).1) v
-    have h2 := DFunLike.congr_fun (T.translations.add (spt R) (spt (-R))) (T.fields.field l f Ω).1
-    rw [ContinuousLinearMap.comp_apply] at h2
-    have e : spt R + spt (-R) = 0 := by
-      ext i
-      simp only [spt, PiLp.add_apply, PiLp.single_apply, PiLp.zero_apply]
-      split_ifs <;> simp
-    rw [e, T.translations.identity] at h2
-    rw [h2, huR] at h1
-    exact h1
   let a₁ := T.fields.field l' (conjugateTest fR) (T.fields.field l f Ω)
   let a₂ := T.fields.field l' (conjugateTest f) (T.fields.field l fR Ω)
   let ξ := T.fields.field (T.adjointLabel θ) (conjugateTest (win n)) Ω
@@ -2603,7 +2859,7 @@ theorem change_small (hT : T.Axioms)
     exact htw _ _ _ _ _ (by first | exact hf | exact hcf _ hf | exact hcf _ (hcf _ hf))
       (by first | exact hf | exact hcf _ hf | exact hcf _ (hcf _ hf))
   have hmain := gaussian_cluster T hT hb hρ0 (ξ := ξ.1) (ζ := ζ.1) (a₁ := a₁.1) (a₂ := a₂.1)
-    (D := inner ℂ (T.fields.field l fR Ω).1 w) (hgap' _) (hgap _) (by
+    (D := d) (hgap' _) (hgap _) (by
       have h1 : inner ℂ ξ.1 Ω.1 = inner ℂ Ω.1 ζ.1 := (flip_adj T hT θ (win n) Ω Ω).symm
       have h2 : inner ℂ Ω.1 a₁.1 = inner ℂ (T.fields.field l fR Ω).1 (T.fields.field l f Ω).1 :=
         (hT.w1.adjoint l fR Ω (T.fields.field l f Ω)).symm
@@ -2612,37 +2868,33 @@ theorem change_small (hT : T.Axioms)
       rw [h1, h2, h3]
       ring) (by
       intro t ht
-      have hw' := hw.unique (charge_at T hc (l := l) hf hr hn ht)
+      have hw' := hw.unique (charge_at T (hc t) (l := l) (m := l) (e := fR) (sh_cs hf _) hf hr hn ht)
       rw [hw', inner_sub_right]
-      have e1 : T.translations.operator (tpt t) ξ.1 =
-          (T.fields.field (T.adjointLabel θ) (conjugateTest (sh (tpt t) (win n))) Ω).1 := by
-        rw [conj_sh]
-        exact trans_fix T hT hθ' _ _
       have e2 : T.translations.operator (tpt t) ζ.1 =
-          (T.fields.field θ (sh (tpt t) (win n)) Ω).1 := trans_fix T hT hθ _ _
-      rw [e1, e2]
+          (T.fields.field (lt T θ t) (sh (tpt t) (win n)) Ω).1 :=
+        cov_field T hT _ θ _ Ω Ω (vac_trans T hT _)
+      rw [e2]
       congr 1
       · rw [hT.w1.adjoint l fR, hT.w3.locality _ _ _ _ (hsep2 t ht)]
-        exact (flip_adj T hT θ _ Ω a₁).symm
+        exact adj_move T hT θ (win n) t a₁
       · exact (flip_adj T hT l f (T.fields.field l fR Ω) _).symm)
-  rw [hpair]
   refine hmain.trans ?_
-  have hξ : ‖ξ.1‖ ≤ (2 * (n : ℝ) + 1) ^ 3 * E₁ := by
+  have hξ : ‖ξ.1‖ ≤ C * (2 * (n : ℝ) + 1) ^ K := by
     have : conjugateTest (win n) = win n := by
       ext x
       rw [conj_apply, win_apply, Complex.conj_ofReal]
     simp only [ξ, this]
-    exact win_norm_fix T hT hθ' n
-  have hζ : ‖ζ.1‖ ≤ (2 * (n : ℝ) + 1) ^ 3 * E₂ := win_norm_fix T hT hθ n
+    exact (hgrow n).2
+  have hζ : ‖ζ.1‖ ≤ C * (2 * (n : ℝ) + 1) ^ K := (hgrow n).1
   have hA : 0 ≤ A := by simp only [A]; linarith
   have he : -(b * ρ / 2) = -(b * R / 16) := by simp only [ρ]; ring
   rw [he]
   refine mul_le_mul_of_nonneg_right ?_ (Real.exp_nonneg _)
-  have h1 : ‖ξ.1‖ * ‖a₁.1‖ ≤ (2 * (n : ℝ) + 1) ^ 3 * E₁ * A :=
+  have h1 : ‖ξ.1‖ * ‖a₁.1‖ ≤ C * (2 * (n : ℝ) + 1) ^ K * A :=
     mul_le_mul hξ ha₁ (norm_nonneg _) (by positivity)
-  have h2 : ‖a₂.1‖ * ‖ζ.1‖ ≤ A * ((2 * (n : ℝ) + 1) ^ 3 * E₂) :=
+  have h2 : ‖a₂.1‖ * ‖ζ.1‖ ≤ A * (C * (2 * (n : ℝ) + 1) ^ K) :=
     mul_le_mul ha₂ hζ (norm_nonneg _) hA
-  calc _ ≤ 10 * ((2 * (n : ℝ) + 1) ^ 3 * E₁ * A + A * ((2 * (n : ℝ) + 1) ^ 3 * E₂)) := by
+  calc _ ≤ 10 * (C * (2 * (n : ℝ) + 1) ^ K * A + A * (C * (2 * (n : ℝ) + 1) ^ K)) := by
         linarith
     _ = _ := by ring
 
@@ -2657,9 +2909,11 @@ theorem spatial_decay (hT : T.Axioms)
       ‖(T.fields.field p (sh (spt R) F)
           (T.fields.field q (sh (spt R) K) T.fields.vacuum)).1‖ =
         ‖(T.fields.field p F (T.fields.field q K T.fields.vacuum)).1‖)
-    {θ : L.carrier} (hθ : ∀ x, T.poincare.onLabels (T.poincare.pureTranslation x) θ = θ)
-    (hθ' : ∀ x, T.poincare.onLabels (T.poincare.pureTranslation x) (T.adjointLabel θ) =
-      T.adjointLabel θ) (hc : LocalCharge T θ) {b : ℝ} (hb : 0 < b)
+    {θ : L.carrier} (hc : ∀ t, LocalCharge T (lt T θ t)) {C : ℝ} {K : ℕ} (hC : 0 ≤ C)
+    (hK : 1 ≤ K) (hgrow : ∀ n : ℕ,
+      ‖(T.fields.field θ (win n) T.fields.vacuum).1‖ ≤ C * (2 * (n : ℝ) + 1) ^ K ∧
+      ‖(T.fields.field (T.adjointLabel θ) (win n) T.fields.vacuum).1‖ ≤
+        C * (2 * (n : ℝ) + 1) ^ K) {b : ℝ} (hb : 0 < b)
     (hgap : ∀ f : YangMills.TestFunction,
       T.energyMomentum.projection {p | 0 < time p ∧ time p < b}
         (T.fields.field θ f T.fields.vacuum).1 = 0)
@@ -2680,38 +2934,42 @@ theorem spatial_decay (hT : T.Axioms)
   have hr : ∀ z ∈ tsupport (f : Spacetime → ℂ), ‖z‖ ≤ r := fun z hz =>
     (mem_closedBall_zero_iff.1 (hr0 hz)).trans (le_max_left _ _)
   obtain ⟨n0, hn0⟩ := exists_nat_ge (0 + 2 * r + 2)
-  let w := (T.fields.field θ (sh (tpt 0) (win n0)) (T.fields.field l f T.fields.vacuum)).1 -
-    (T.fields.field l f (T.fields.field θ (sh (tpt 0) (win n0)) T.fields.vacuum)).1
-  have hw : HasDerivAt (fun s : ℝ => T.translations.operator (spt s) u) w 0 :=
-    charge_at T hc hf hr hn0 (by simp)
-  obtain ⟨B, hB, hsmall⟩ := change_small T hT hone htw hθ hθ' hc hb hgap hgap' l f hr1 hf hr hw
+  obtain ⟨B, hB, hsmall⟩ := change_small T hT hone htw hc hC hK hgrow hb hgap hgap' l f hr1 hf hr
   let G : ℝ → ℂ := fun R => inner ℂ u (T.translations.operator (spt R) u)
-  let G' : ℝ → ℂ := fun R => inner ℂ u (T.translations.operator (spt R) w)
-  have hG'c : Continuous G' := continuous_const.inner
-    ((T.translations.stronglyContinuous w).comp (single_cont 0))
-  have hG : ∀ R, HasDerivAt G (G' R) R := by
-    intro R
-    have h1 : HasDerivAt (fun s : ℝ => T.translations.operator (spt (s - R)) u) w R := by
-      have := HasDerivAt.comp_sub_const R R (f := fun s : ℝ => T.translations.operator (spt s) u)
-        (f' := w) (by rwa [sub_self])
-      exact this
-    have h2 := ((innerSL ℂ u).restrictScalars ℝ).hasFDerivAt.comp_hasDerivAt R
-      (((T.translations.operator (spt R)).restrictScalars ℝ).hasFDerivAt.comp_hasDerivAt R h1)
-    refine h2.congr_of_eventuallyEq (Eventually.of_forall fun s => ?_)
-    change inner ℂ u (T.translations.operator (spt s) u) = inner ℂ u
-      (T.translations.operator (spt R) (T.translations.operator (spt (s - R)) u))
-    have := DFunLike.congr_fun (T.translations.add (spt R) (spt (s - R))) u
+  have hadd : ∀ (x y : ℝ) (v : H.carrier), T.translations.operator (spt x)
+      (T.translations.operator (spt y) v) = T.translations.operator (spt (x + y)) v := by
+    intro x y v
+    have := DFunLike.congr_fun (T.translations.add (spt x) (spt y)) v
     rw [ContinuousLinearMap.comp_apply] at this
     rw [this]
-    congr 3
+    congr 2
     ext i
     simp only [spt, PiLp.add_apply, PiLp.single_apply]
     split_ifs <;> simp
+  have hpair : ∀ R s : ℝ, inner ℂ (T.fields.field l (sh (spt (-R)) f) T.fields.vacuum).1
+      (T.translations.operator (spt s) u) = G (s + R) := by
+    intro R s
+    rw [← hone _ l f hf, ← inner_of_norm _ (T.translations.unitary (spt R)), hadd, hadd,
+      add_neg_cancel, add_comm R s]
+    have : (spt 0 : Spacetime) = 0 := by simp [spt]
+    rw [this, T.translations.identity]
+    rfl
+  have hder : ∀ R, ∃ d, HasDerivAt (fun s : ℝ =>
+      inner ℂ (T.fields.field l (sh (spt (-R)) f) T.fields.vacuum).1
+        (T.translations.operator (spt s) u)) d 0 ∧ HasDerivAt G d R := by
+    intro R
+    have h1 := charge_at T (hc 0) (t := 0) (l := l) (m := l) (sh_cs hf (spt (-R))) hf hr hn0 (by simp)
+    refine ⟨_, h1, ?_⟩
+    have h3 : HasDerivAt (fun s : ℝ => G (s + R)) _ 0 :=
+      h1.congr_of_eventuallyEq (Eventually.of_forall fun s => (hpair R s).symm)
+    have h2 := HasDerivAt.comp_sub_const R R (f := fun s : ℝ => G (s + R)) (by rwa [sub_self])
+    simpa only [sub_add_cancel] using h2
+  choose G' hG0 hG using hder
   let c := b / 32
   have hc0 : 0 < c := by positivity
   let R0 := 16 * (r + 2)
   have hR0 : 0 ≤ R0 := by simp only [R0]; linarith
-  let B' := B * ((96 / b) ^ 3 * Real.exp (b / 32 * (4 * r + 7)))
+  let B' := B * ((32 * K / b) ^ K * Real.exp (b / 32 * (4 * r + 7)))
   have hB' : 0 ≤ B' := by positivity
   have hdec : ∀ R, R0 ≤ R → ‖G' R‖ ≤ B' * Real.exp (-(c * R)) := by
     intro R hR
@@ -2722,54 +2980,52 @@ theorem spatial_decay (hT : T.Axioms)
       have := Nat.ceil_lt_add_one (show 0 ≤ R / 8 + 2 * r + 2 by positivity)
       simp only [n]
       linarith
-    refine (hsmall R n hR h1 h2).trans ?_
+    refine (hsmall R n _ (hG0 R) hR h1 h2).trans ?_
     let q := 2 * (n : ℝ) + 1
     have hq : 0 ≤ q := by positivity
-    have h3 : q ≤ 96 / b * Real.exp (b / 96 * q) := by
-      have := Real.add_one_le_exp (b / 96 * q)
-      calc q = 96 / b * (b / 96 * q) := by field_simp
+    have hK0 : (0 : ℝ) < K := by exact_mod_cast hK
+    have h3 : q ≤ 32 * K / b * Real.exp (b / (32 * K) * q) := by
+      have := Real.add_one_le_exp (b / (32 * K) * q)
+      calc q = 32 * K / b * (b / (32 * K) * q) := by field_simp
         _ ≤ _ := by gcongr; linarith
-    have h4 : q ^ 3 ≤ (96 / b) ^ 3 * Real.exp (b / 32 * q) := by
-      calc q ^ 3 ≤ (96 / b * Real.exp (b / 96 * q)) ^ 3 := by gcongr
+    have h4 : q ^ K ≤ (32 * K / b) ^ K * Real.exp (b / 32 * q) := by
+      calc q ^ K ≤ (32 * K / b * Real.exp (b / (32 * K) * q)) ^ K := by gcongr
         _ = _ := by
           rw [mul_pow, ← Real.exp_nat_mul]
           congr 2
-          push_cast
-          ring
+          field_simp
     have h5 : b / 32 * q + -(b * R / 16) ≤ b / 32 * (4 * r + 7) + -(c * R) := by
       have h6 : q ≤ R / 4 + (4 * r + 7) := by simp only [q]; linarith
       have h7 : b / 32 * q ≤ b / 32 * (R / 4 + (4 * r + 7)) := by gcongr
       have h8 : 0 ≤ b * R := by positivity
       simp only [c]
       nlinarith
-    calc B * q ^ 3 * Real.exp (-(b * R / 16))
-        ≤ B * ((96 / b) ^ 3 * Real.exp (b / 32 * q)) * Real.exp (-(b * R / 16)) := by gcongr
-      _ = B * (96 / b) ^ 3 * Real.exp (b / 32 * q + -(b * R / 16)) := by
+    calc B * q ^ K * Real.exp (-(b * R / 16))
+        ≤ B * ((32 * K / b) ^ K * Real.exp (b / 32 * q)) * Real.exp (-(b * R / 16)) := by gcongr
+      _ = B * (32 * K / b) ^ K * Real.exp (b / 32 * q + -(b * R / 16)) := by
           rw [Real.exp_add]; ring
-      _ ≤ B * (96 / b) ^ 3 * Real.exp (b / 32 * (4 * r + 7) + -(c * R)) := by gcongr
+      _ ≤ B * (32 * K / b) ^ K * Real.exp (b / 32 * (4 * r + 7) + -(c * R)) := by gcongr
       _ = _ := by
           rw [Real.exp_add]; ring
   have hdiff : ∀ R S, R0 ≤ R → R ≤ S → ‖G S - G R‖ ≤ B' / c * Real.exp (-(c * R)) := by
     intro R S hR hRS
-    have h1 : ∫ x in R..S, G' x = G S - G R :=
-      intervalIntegral.integral_eq_sub_of_hasDerivAt (fun x _ => hG x)
-        (hG'c.intervalIntegrable _ _)
-    have h2 : ∀ x : ℝ, HasDerivAt (fun x => -(B' / c) * Real.exp (-(c * x)))
+    have h2 : ∀ x : ℝ, HasDerivAt
+        (fun x => B' / c * Real.exp (-(c * R)) - B' / c * Real.exp (-(c * x)))
         (B' * Real.exp (-(c * x))) x := by
       intro x
-      have := (((hasDerivAt_id x).const_mul c).neg.exp).const_mul (-(B' / c))
+      have := ((((hasDerivAt_id x).const_mul c).neg.exp).const_mul (B' / c)).const_sub
+        (B' / c * Real.exp (-(c * R)))
       refine this.congr_deriv ?_
-      change -(B' / c) * (Real.exp (-(c * x)) * -(c * 1)) = _
+      change -(B' / c * (Real.exp (-(c * x)) * -(c * 1))) = _
       field_simp
-    have h3 : ∫ x in R..S, B' * Real.exp (-(c * x)) =
-        -(B' / c) * Real.exp (-(c * S)) - -(B' / c) * Real.exp (-(c * R)) :=
-      intervalIntegral.integral_eq_sub_of_hasDerivAt (fun x _ => h2 x)
-        (Continuous.intervalIntegrable (by fun_prop) _ _)
-    rw [← h1]
-    refine (intervalIntegral.norm_integral_le_of_norm_le hRS
-      (Eventually.of_forall fun x hx => hdec x (hR.trans hx.1.le))
-      (Continuous.intervalIntegrable (by fun_prop) _ _)).trans ?_
-    rw [h3]
+    have h3 := image_norm_le_of_norm_deriv_right_le_deriv_boundary
+      (f := fun x => G x - G R) (f' := G') (a := R) (b := S)
+      (B := fun x => B' / c * Real.exp (-(c * R)) - B' / c * Real.exp (-(c * x)))
+      (fun x _ => ((hG x).sub_const _).continuousAt.continuousWithinAt)
+      (fun x _ => ((hG x).sub_const _).hasDerivWithinAt)
+      (by simp) h2
+      (fun x hx => hdec x (hR.trans hx.1)) (right_mem_Icc.2 hRS)
+    refine h3.trans ?_
     have : 0 ≤ B' / c * Real.exp (-(c * S)) := by positivity
     linarith
   have hexp : Tendsto (fun R : ℝ => B' / c * Real.exp (-(c * R))) atTop (𝓝 0) := by
@@ -2848,17 +3104,34 @@ theorem spatial_decay (hT : T.Axioms)
     exact hpos (-R) (by linarith)
 end
 
+/-- A gap may be made smaller. -/
+lemma gap_mono {H : HilbertSpace} (E : EnergyMomentumMeasure H) {b c : ℝ} (hbc : b ≤ c)
+    {v : H.carrier} (hv : E.projection {p | 0 < time p ∧ time p < c} v = 0) :
+    E.projection {p | 0 < time p ∧ time p < b} v = 0 := by
+  have hm : ∀ c : ℝ, MeasurableSet {p : Spacetime | 0 < time p ∧ time p < c} := by
+    intro c
+    have ht : Continuous (time : Spacetime → ℝ) := by unfold time; fun_prop
+    exact ((isOpen_lt continuous_const ht).inter (isOpen_lt ht continuous_const)).measurableSet
+  have h1 : {p : Spacetime | 0 < time p ∧ time p < b} =
+      {p | 0 < time p ∧ time p < b} ∩ {p | 0 < time p ∧ time p < c} := by
+    ext p
+    simp only [mem_setOf_eq, mem_inter_iff]
+    exact ⟨fun h => ⟨h, h.1, h.2.trans_le hbc⟩, fun h => h.1⟩
+  rw [h1, ← E.intersection (hm b) (hm c), ContinuousLinearMap.comp_apply, hv, map_zero]
+
 section
 variable {H : HilbertSpace} {L : FieldLabels} (T : WightmanTheory H L)
 
-/-- A gapped local momentum density gives one rate of spatial decay for all fields. -/
+/-- A gapped charge density gives one rate of spatial decay for all fields. -/
 theorem ward_decay (hT : T.Axioms) (V : ℕ → Submodule ℂ L.carrier)
     (hV : ∀ n, FiniteDimensional ℂ (V n)) (hcov : ∀ l, ∃ n, l ∈ V n) {θ : L.carrier}
-    (hfix : ∀ x, T.poincare.onLabels (T.poincare.pureTranslation x) θ = θ)
-    (hadj : T.adjointLabel θ = -θ) (hc : WardCharge T θ) {b : ℝ} (hb : 0 < b)
+    (hc : WardCharge T θ) {b : ℝ} (hb : 0 < b)
     (hgap : ∀ f : YangMills.TestFunction,
       T.energyMomentum.projection {p | 0 < time p ∧ time p < b}
         (T.fields.field θ f T.fields.vacuum).1 = 0)
+    (hgap' : ∀ f : YangMills.TestFunction,
+      T.energyMomentum.projection {p | 0 < time p ∧ time p < b}
+        (T.fields.field (T.adjointLabel θ) f T.fields.vacuum).1 = 0)
     (l : L.carrier) (f : YangMills.TestFunction)
     (hf : HasCompactSupport (f : Spacetime → ℂ)) :
     let u := (T.fields.field l f T.fields.vacuum).1
@@ -2869,7 +3142,7 @@ theorem ward_decay (hT : T.Axioms) (V : ℕ → Submodule ℂ L.carrier)
   have hnorm : ∀ {w : List (L.carrier × YangMills.TestFunction)}, Cs w → ∀ R : ℝ,
       ‖(app T (shw R w) T.fields.vacuum).1‖ = ‖(app T w T.fields.vacuum).1‖ := by
     intro w hw R
-    have h1 := word_invariant T hT hfix hadj hc hb hgap hw hw R
+    have h1 := word_invariant T hT hc hb hgap hgap' hw hw R
     rw [inner_self_eq_norm_sq_to_K, inner_self_eq_norm_sq_to_K] at h1
     have h2 : ‖(app T (shw R w) T.fields.vacuum).1‖ ^ 2 =
         ‖(app T w T.fields.vacuum).1‖ ^ 2 := by exact_mod_cast h1
@@ -2880,27 +3153,25 @@ theorem ward_decay (hT : T.Axioms) (V : ℕ → Submodule ℂ L.carrier)
     rw [List.mem_singleton.1 ha]
     exact hf
   have hone := labels_fixed T hT V hV hcov (fun l f R hf => hnorm (hc1 l hf) R)
-    (fun l f hf => continuous_iff_continuousAt.2 fun R => by
-      obtain ⟨v, -, hv⟩ := word_deriv T hc (hc1 l hf) R
-      exact hv.continuousAt)
-  have hloc : LocalCharge T θ := by
-    intro l f h g χ hf hh hg hg' hχ hχ' hint hwin
-    have h1 := hc [(l, f)] h g χ (hc1 l hf) hh hg hg' hχ hχ' hint (by
+    (fun l f hf => word_cont T hT hc (hc1 l hf) (hnorm (hc1 l hf)))
+  have hloc : ∀ t, LocalCharge T (lt T θ t) := by
+    intro t m e l f h g χ he hf hh hg hg' hχ hχ' hint hwin
+    have h1 := ward_move T hT hc t (adw T [(m, e)]) [(l, f)] h g χ (adw_cs T (hc1 m he))
+      (hc1 l hf) hh hg hg' hχ hχ' hint (by
       intro s hs a ha z hz y hy
       rw [List.mem_singleton.1 ha] at hz
       exact hwin s hs z hz y hy)
+    simp only [← adw_inner T hT] at h1
+    rw [← inner_sub_right] at h1
     refine h1.congr_of_eventuallyEq (Eventually.of_forall fun r => ?_)
-    exact hone r l f hf
-  refine spatial_decay T hT hone (fun R p q F K hF hK => ?_) hfix (fun x => ?_) hloc hb hgap
-    (fun f => ?_) l f hf
-  · refine hnorm (w := [(p, F), (q, K)]) (fun a ha => ?_) R
-    rcases List.mem_cons.1 ha with rfl | ha
-    · exact hF
-    · rw [List.mem_singleton.1 ha]
-      exact hK
-  · rw [hadj, map_neg, hfix]
-  · rw [hadj, map_neg, LinearMap.neg_apply, LinearMap.neg_apply, Submodule.coe_neg, map_neg,
-      hgap, neg_zero]
+    exact congrArg _ (hone r l f hf)
+  obtain ⟨C, K, hC, hK, hgrow⟩ := win_growth2 T hT θ (T.adjointLabel θ)
+  refine spatial_decay T hT hone (fun R p q F K hF hK => ?_) hloc hC hK hgrow hb hgap hgap' l f hf
+  refine hnorm (w := [(p, F), (q, K)]) (fun a ha => ?_) R
+  rcases List.mem_cons.1 ha with rfl | ha
+  · exact hF
+  · rw [List.mem_singleton.1 ha]
+    exact hK
 end
 
 end OMA.YMWardDecay
@@ -2911,7 +3182,10 @@ open OMA.YMWardDecay in
 theorem OMA.solution : OMA.R_wpc_yang_mills_existence_and_mass_gap_R1_H2_R1_H2_R1_H1_R1_H1_R2_H2_R1_H1_R2.H2 := by
   intro H L T hT hV hward
   obtain ⟨V, hV, hcov⟩ := hV
-  obtain ⟨θ, ⟨k, hk⟩, hfix, hadj, hc⟩ := hward
-  have hb : (0 : ℝ) < 1 / ((k : ℝ) + 1) := by positivity
-  exact ⟨1 / ((k : ℝ) + 1) / 32, by positivity, fun l f hf =>
-    ward_decay T hT V hV hcov hfix hadj hc hb hk l f hf⟩
+  obtain ⟨θ, ⟨k, hk⟩, ⟨k', hk'⟩, hc⟩ := hward
+  let b := min (1 / ((k : ℝ) + 1)) (1 / ((k' : ℝ) + 1))
+  have hb : 0 < b := lt_min (by positivity) (by positivity)
+  exact ⟨b / 32, by positivity, fun l f hf => ward_decay T hT V hV hcov
+    (fun u w h g χ hu hw => hc u w h g χ fun a ha => (List.mem_append.1 ha).elim (hu a) (hw a)) hb
+    (fun f => gap_mono _ (min_le_left _ _) (hk f))
+    (fun f => gap_mono _ (min_le_right _ _) (hk' f)) l f hf⟩
